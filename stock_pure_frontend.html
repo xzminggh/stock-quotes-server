@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>股票实时行情 + 历史数据（纯前端版）</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            /* A股习惯：红涨绿跌 */
+            --up-color: #f85149;
+            --up-bg: rgba(248, 81, 73, 0.15);
+            --down-color: #3fb950;
+            --down-bg: rgba(63, 185, 80, 0.15);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: #0d1117;
+            color: #c9d1d9;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #161b22;
+            border-radius: 12px;
+            border: 1px solid #30363d;
+        }
+
+        .header h1 { font-size: 28px; color: #58a6ff; margin-bottom: 10px; }
+        .header .subtitle { color: #8b949e; font-size: 14px; }
+        .header .update-time { color: #7ee787; font-size: 12px; margin-top: 8px; }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .controls input {
+            flex: 1;
+            min-width: 200px;
+            padding: 10px 16px;
+            background: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            color: #c9d1d9;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .controls input:focus { border-color: #58a6ff; }
+        .controls input::placeholder { color: #6e7681; }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .btn-primary { background: #238636; color: white; }
+        .btn-primary:hover { background: #2ea043; }
+        .btn-secondary { background: #1f6feb; color: white; }
+        .btn-secondary:hover { background: #388bfd; }
+
+        .stats-bar {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            padding: 16px;
+            background: #161b22;
+            border-radius: 12px;
+            border: 1px solid #30363d;
+        }
+
+        .stat-item { flex: 1; text-align: center; }
+        .stat-value { font-size: 24px; font-weight: 700; color: #f0f6fc; }
+        .stat-label { font-size: 12px; color: #8b949e; margin-top: 4px; }
+
+        .stock-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 16px;
+        }
+
+        .stock-card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 20px;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        .stock-card:hover { border-color: #58a6ff; transform: translateY(-2px); }
+
+        .stock-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 3px;
+        }
+
+        /* A股习惯：红涨绿跌 */
+        .stock-card.up::before { background: var(--up-color); }
+        .stock-card.down::before { background: var(--down-color); }
+
+        .stock-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 16px;
+        }
+
+        .stock-name { font-size: 18px; font-weight: 600; color: #f0f6fc; }
+        .stock-code { font-size: 12px; color: #8b949e; margin-top: 4px; }
+        .stock-source { font-size: 11px; color: #6e7681; background: #21262d; padding: 2px 8px; border-radius: 4px; }
+
+        .stock-price { font-size: 32px; font-weight: 700; margin-bottom: 8px; }
+        .stock-price.up { color: var(--up-color); }
+        .stock-price.down { color: var(--down-color); }
+
+        .stock-change { display: flex; gap: 12px; margin-bottom: 16px; }
+
+        .change-tag {
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        /* A股习惯：红涨绿跌 */
+        .change-tag.up { background: var(--up-bg); color: var(--up-color); }
+        .change-tag.down { background: var(--down-bg); color: var(--down-color); }
+
+        .stock-details {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .detail-item {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            padding: 6px 0;
+            border-bottom: 1px solid #21262d;
+        }
+
+        .detail-label { color: #8b949e; }
+        .detail-value { color: #c9d1d9; font-weight: 500; }
+
+        .click-hint {
+            font-size: 11px;
+            color: #6e7681;
+            text-align: center;
+            margin-top: 12px;
+        }
+
+        /* 历史数据弹窗 */
+        .history-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .history-modal.active { display: flex; }
+
+        .history-panel {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 900px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 24px;
+        }
+
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .history-title { font-size: 22px; font-weight: 700; color: #f0f6fc; }
+        .history-subtitle { font-size: 13px; color: #8b949e; margin-top: 4px; }
+
+        .history-close {
+            width: 36px; height: 36px;
+            border: 1px solid #30363d;
+            background: #21262d;
+            color: #c9d1d9;
+            border-radius: 8px;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .history-close:hover { background: #f85149; border-color: #f85149; color: white; }
+
+        .history-controls {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .history-period-btn {
+            padding: 6px 16px;
+            border: 1px solid #30363d;
+            background: #21262d;
+            color: #c9d1d9;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .history-period-btn.active { background: #1f6feb; border-color: #1f6feb; color: white; }
+        .history-period-btn:hover { border-color: #58a6ff; }
+
+        .history-table-wrapper {
+            background: #0d1117;
+            border: 1px solid #21262d;
+            border-radius: 12px;
+            overflow-x: auto;
+        }
+
+        .history-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .history-table thead th {
+            position: sticky;
+            top: 0;
+            background: #161b22;
+            color: #8b949e;
+            font-weight: 600;
+            text-align: right;
+            padding: 10px 12px;
+            border-bottom: 1px solid #30363d;
+            white-space: nowrap;
+        }
+
+        .history-table thead th:first-child { text-align: left; }
+
+        .history-table tbody td {
+            padding: 8px 12px;
+            border-bottom: 1px solid #21262d;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .history-table tbody td:first-child { text-align: left; color: #8b949e; }
+
+        .history-table tbody tr:hover { background: rgba(88, 166, 255, 0.05); }
+
+        /* A股习惯：红涨绿跌 */
+        .up-text { color: var(--up-color); }
+        .down-text { color: var(--down-color); }
+
+        .history-summary {
+            display: flex;
+            gap: 16px;
+            margin-top: 16px;
+            padding: 12px;
+            background: #21262d;
+            border-radius: 8px;
+            font-size: 13px;
+            flex-wrap: wrap;
+        }
+
+        .history-summary-item { display: flex; gap: 6px; }
+        .history-summary-label { color: #8b949e; }
+        .history-summary-value { font-weight: 600; }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #8b949e;
+        }
+
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px; height: 20px;
+            border: 2px solid #30363d;
+            border-top-color: #58a6ff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .error {
+            text-align: center;
+            padding: 40px;
+            color: #f85149;
+            background: rgba(248, 81, 73, 0.1);
+            border-radius: 12px;
+            border: 1px solid rgba(248, 81, 73, 0.3);
+        }
+
+        .empty {
+            text-align: center;
+            padding: 60px;
+            color: #8b949e;
+        }
+
+        .export-btn {
+            margin-left: auto;
+            padding: 6px 16px;
+            border: 1px solid #30363d;
+            background: #21262d;
+            color: #c9d1d9;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .export-btn:hover { border-color: #58a6ff; color: #58a6ff; }
+
+        .batch-export-btn {
+            padding: 10px 20px;
+            border: 1px solid #30363d;
+            background: #21262d;
+            color: #c9d1d9;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+
+        .batch-export-btn:hover { border-color: #58a6ff; color: #58a6ff; }
+
+        .stock-select-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: #21262d;
+            border-radius: 8px;
+            margin-bottom: 8px;
+        }
+
+        .stock-select-row input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: #58a6ff;
+        }
+
+        .stock-select-row label {
+            font-size: 14px;
+            cursor: pointer;
+            flex: 1;
+        }
+
+        @media (max-width: 768px) {
+            .stock-grid { grid-template-columns: 1fr; }
+            .controls { flex-direction: column; }
+            .controls input { width: 100%; }
+            .history-panel { padding: 16px; }
+            .history-table { font-size: 12px; }
+        }
+    </style>
+    <!-- SheetJS for multi-sheet Excel export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📈 股票实时行情 + 历史数据（纯前端版）</h1>
+            <div class="subtitle">浏览器直接调用腾讯免费数据源 | 无需后端服务器 | APK 可直接使用</div>
+            <div class="update-time" id="updateTime">等待更新...</div>
+        </div>
+
+        <div class="controls">
+            <input type="text" id="stockInput" placeholder="输入股票代码，逗号分隔 (如: 600519,000001,300059)" value="600519,000001,300059,600900">
+            <button class="btn btn-primary" onclick="fetchStockData()">🔄 获取数据</button>
+            <button class="btn btn-secondary" onclick="toggleAutoRefresh()">⏱️ 自动刷新: <span id="autoStatus">关闭</span></button>
+            <button class="batch-export-btn" onclick="openBatchExportModal()">📥 批量导出</button>
+        </div>
+
+        <div class="stats-bar" id="statsBar" style="display: none;">
+            <div class="stat-item">
+                <div class="stat-value" id="totalCount">0</div>
+                <div class="stat-label">股票数量</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="upCount" style="color: var(--up-color);">0</div>
+                <div class="stat-label">上涨</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="downCount" style="color: var(--down-color);">0</div>
+                <div class="stat-label">下跌</div>
+            </div>
+        </div>
+
+        <div id="stockContainer">
+            <div class="empty">
+                <div style="font-size: 48px; margin-bottom: 16px;">📊</div>
+                <div>请输入股票代码并点击"获取数据"</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 历史数据弹窗 -->
+    <div class="history-modal" id="historyModal">
+        <div class="history-panel">
+            <div class="history-header">
+                <div>
+                    <div class="history-title" id="historyTitle">贵州茅台 (600519)</div>
+                    <div class="history-subtitle" id="historySubtitle">历史数据</div>
+                </div>
+                <button class="history-close" onclick="closeHistoryModal()">&times;</button>
+            </div>
+            <div class="history-controls">
+                <button class="history-period-btn" onclick="changeHistoryDays(10, this)">10天</button>
+                <button class="history-period-btn active" onclick="changeHistoryDays(30, this)">30天</button>
+                <button class="history-period-btn" onclick="changeHistoryDays(60, this)">60天</button>
+                <button class="history-period-btn" onclick="changeHistoryDays(120, this)">120天</button>
+                <button class="history-period-btn" onclick="changeHistoryDays(250, this)">250天</button>
+                <button class="export-btn" onclick="exportCSV()">📥 导出当前股票</button>
+            </div>
+            <div class="history-table-wrapper">
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>日期</th>
+                            <th>开盘</th>
+                            <th>最高</th>
+                            <th>最低</th>
+                            <th>收盘</th>
+                            <th>涨跌</th>
+                            <th>涨跌幅</th>
+                            <th>成交量</th>
+                            <th>成交额</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody">
+                        <tr><td colspan="9" style="text-align:center; padding:40px; color:#8b949e;">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="history-summary" id="historySummary"></div>
+        </div>
+    </div>
+
+    <!-- 批量导出弹窗 -->
+    <div class="history-modal" id="batchExportModal">
+        <div class="history-panel">
+            <div class="history-header">
+                <div>
+                    <div class="history-title">📥 批量导出历史数据</div>
+                    <div class="history-subtitle">选择要导出的股票，合并到一个 CSV 文件</div>
+                </div>
+                <button class="history-close" onclick="closeBatchExportModal()">&times;</button>
+            </div>
+            <div class="history-controls">
+                <button class="history-period-btn" onclick="changeBatchDays(10, this)">10天</button>
+                <button class="history-period-btn active" onclick="changeBatchDays(30, this)">30天</button>
+                <button class="history-period-btn" onclick="changeBatchDays(60, this)">60天</button>
+                <button class="history-period-btn" onclick="changeBatchDays(120, this)">120天</button>
+                <button class="history-period-btn" onclick="changeBatchDays(250, this)">250天</button>
+                <button class="export-btn" onclick="exportBatchCSV()">📥 开始导出</button>
+            </div>
+            <div id="batchStockList" style="max-height: 400px; overflow-y: auto; margin-bottom: 16px;">
+                <div class="loading">加载股票列表</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let autoRefreshInterval = null;
+        let isAutoRefresh = false;
+        let currentHistoryCode = '';
+        let currentHistoryName = '';
+        let currentHistoryDays = 30;
+        let currentHistoryData = [];
+        let allStocks = []; // 存储所有已加载的股票信息
+        let batchExportDays = 30;
+
+        // ============ 纯前端数据获取 ============
+
+        function decodeGbk(buffer) {
+            try { return new TextDecoder('gb18030', { fatal: false }).decode(buffer); }
+            catch { try { return new TextDecoder('gbk', { fatal: false }).decode(buffer); } catch { return ''; } }
+        }
+
+        function formatTencentCode(code) {
+            code = code.trim();
+            if (code.startsWith('sh') || code.startsWith('sz')) code = code.substring(2);
+            return code.startsWith('6') ? 'sh' + code : 'sz' + code;
+        }
+
+        // 获取实时行情（腾讯接口）
+        async function fetchTencentQuotes(codes) {
+            const tencentCodes = codes.map(formatTencentCode);
+            const url = `https://qt.gtimg.cn/q=${tencentCodes.join(',')}`;
+
+            try {
+                const response = await fetch(url);
+                const buffer = await response.arrayBuffer();
+                const text = decodeGbk(buffer);
+
+                const results = [];
+                for (const line of text.split(';')) {
+                    const match = line.match(/v_(\w+)="([^"]*)"/);
+                    if (match && match[2]) {
+                        const data = match[2].split('~');
+                        if (data.length >= 45) {
+                            const pureCode = match[1].replace(/^(sh|sz)/, '');
+                            const price = parseFloat(data[3]) || 0;
+                            const prevClose = parseFloat(data[4]) || 0;
+                            const changePercent = parseFloat(data[32]) || 0;
+                            results.push({
+                                code: pureCode, name: data[1] || pureCode,
+                                price, prevClose,
+                                open: parseFloat(data[5]) || 0,
+                                high: parseFloat(data[33]) || 0,
+                                low: parseFloat(data[34]) || 0,
+                                volume: parseInt(data[36]) || 0,
+                                amount: parseFloat(data[37]) || 0,
+                                changeAmount: parseFloat((price - prevClose).toFixed(2)),
+                                changePercent,
+                                source: 'tencent',
+                                isUp: changePercent >= 0
+                            });
+                        }
+                    }
+                }
+                return results;
+            } catch (error) {
+                console.error('获取行情失败:', error);
+                return [];
+            }
+        }
+
+        // 获取历史K线数据（腾讯日K接口）
+        async function fetchKlineData(code, days) {
+            const tc = formatTencentCode(code);
+            const url = `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${tc},day,,,${days},qfq`;
+
+            try {
+                const response = await fetch(url);
+                const buffer = await response.arrayBuffer();
+                const text = decodeGbk(buffer);
+                const data = JSON.parse(text);
+
+                const stockData = data.data?.[tc];
+                if (!stockData) return [];
+
+                const qfq = stockData.qfqday || stockData.day || [];
+                return qfq.map(item => {
+                    const p = Array.isArray(item) ? item : item.split(' ');
+                    return {
+                        date: p[0],
+                        open: parseFloat(p[1]),
+                        close: parseFloat(p[2]),
+                        high: parseFloat(p[3]),
+                        low: parseFloat(p[4]),
+                        volume: parseFloat(p[5]),
+                        amount: p[6] ? parseFloat(p[6]) : 0
+                    };
+                });
+            } catch (error) {
+                console.error('获取K线失败:', error);
+                return [];
+            }
+        }
+
+        // ============ 渲染实时行情卡片 ============
+
+        function renderStockCard(stock) {
+            const cls = stock.isUp ? 'up' : 'down';
+            const sym = stock.isUp ? '▲' : '▼';
+            return `
+                <div class="stock-card ${cls}" onclick="openHistoryModal('${stock.code}', '${stock.name}')">
+                    <div class="stock-header">
+                        <div>
+                            <div class="stock-name">${stock.name}</div>
+                            <div class="stock-code">${stock.code}</div>
+                        </div>
+                        <div class="stock-source">${stock.source}</div>
+                    </div>
+                    <div class="stock-price ${cls}">${stock.price.toFixed(2)}</div>
+                    <div class="stock-change">
+                        <span class="change-tag ${cls}">${sym} ${stock.changeAmount > 0 ? '+' : ''}${stock.changeAmount.toFixed(2)}</span>
+                        <span class="change-tag ${cls}">${sym} ${stock.changePercent > 0 ? '+' : ''}${stock.changePercent.toFixed(2)}%</span>
+                    </div>
+                    <div class="stock-details">
+                        <div class="detail-item"><span class="detail-label">今开</span><span class="detail-value">${stock.open.toFixed(2)}</span></div>
+                        <div class="detail-item"><span class="detail-label">昨收</span><span class="detail-value">${stock.prevClose.toFixed(2)}</span></div>
+                        <div class="detail-item"><span class="detail-label">最高</span><span class="detail-value">${stock.high.toFixed(2)}</span></div>
+                        <div class="detail-item"><span class="detail-label">最低</span><span class="detail-value">${stock.low.toFixed(2)}</span></div>
+                        <div class="detail-item"><span class="detail-label">成交量</span><span class="detail-value">${(stock.volume / 100).toFixed(0)} 手</span></div>
+                        <div class="detail-item"><span class="detail-label">成交额</span><span class="detail-value">${(stock.amount / 10000).toFixed(2)} 万</span></div>
+                    </div>
+                    <div class="click-hint">点击查看历史数据</div>
+                </div>`;
+        }
+
+        // ============ 主流程 ============
+
+        async function fetchStockData() {
+            const input = document.getElementById('stockInput');
+            const container = document.getElementById('stockContainer');
+            const codes = input.value.split(',').map(c => c.trim()).filter(c => c);
+
+            if (!codes.length) { container.innerHTML = '<div class="error">请输入股票代码</div>'; return; }
+
+            container.innerHTML = '<div class="loading">正在获取数据</div>';
+
+            try {
+                const quotes = await fetchTencentQuotes(codes);
+                if (!quotes.length) { container.innerHTML = '<div class="error">未获取到数据</div>'; return; }
+
+                allStocks = quotes; // 保存所有股票信息
+
+                document.getElementById('totalCount').textContent = quotes.length;
+                document.getElementById('upCount').textContent = quotes.filter(q => q.isUp).length;
+                document.getElementById('downCount').textContent = quotes.filter(q => !q.isUp).length;
+                document.getElementById('statsBar').style.display = 'flex';
+
+                container.innerHTML = `<div class="stock-grid">${quotes.map(renderStockCard).join('')}</div>`;
+                document.getElementById('updateTime').textContent = `最后更新: ${new Date().toLocaleString('zh-CN')}`;
+            } catch (error) {
+                container.innerHTML = `<div class="error">获取数据失败: ${error.message}</div>`;
+            }
+        }
+
+        // ============ 历史数据弹窗 ============
+
+        async function openHistoryModal(code, name) {
+            currentHistoryCode = code;
+            currentHistoryName = name;
+            document.getElementById('historyTitle').textContent = `${name} (${code})`;
+            document.getElementById('historyModal').classList.add('active');
+            await loadHistoryData();
+        }
+
+        function closeHistoryModal() {
+            document.getElementById('historyModal').classList.remove('active');
+        }
+
+        async function changeHistoryDays(days, btn) {
+            currentHistoryDays = days;
+            document.querySelectorAll('.history-period-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            await loadHistoryData();
+        }
+
+        async function loadHistoryData() {
+            const tbody = document.getElementById('historyTableBody');
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:40px; color:#8b949e;">加载中...</td></tr>';
+
+            const klines = await fetchKlineData(currentHistoryCode, currentHistoryDays);
+            currentHistoryData = klines;
+
+            if (!klines.length) {
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:40px; color:#f85149;">未获取到历史数据（浏览器端可能受 CORS 限制，打包为 APK 后可正常使用）</td></tr>';
+                document.getElementById('historySubtitle').textContent = '历史数据';
+                document.getElementById('historySummary').innerHTML = '';
+                return;
+            }
+
+            document.getElementById('historySubtitle').textContent = `${klines.length} 条日K数据 - ${klines[0].date} 至 ${klines[klines.length - 1].date}`;
+
+            let html = '';
+            const reversed = [...klines].reverse();
+            for (const k of reversed) {
+                const change = k.close - k.open;
+                const changePct = k.open > 0 ? (change / k.open * 100) : 0;
+                const isUp = change >= 0;
+                const cls = isUp ? 'up-text' : 'down-text';
+                const sign = isUp ? '+' : '';
+
+                html += `<tr>
+                    <td>${k.date}</td>
+                    <td>${k.open.toFixed(2)}</td>
+                    <td>${k.high.toFixed(2)}</td>
+                    <td>${k.low.toFixed(2)}</td>
+                    <td class="${cls}">${k.close.toFixed(2)}</td>
+                    <td class="${cls}">${sign}${change.toFixed(2)}</td>
+                    <td class="${cls}">${sign}${changePct.toFixed(2)}%</td>
+                    <td>${(k.volume / 10000).toFixed(0)}万</td>
+                    <td>${(k.amount / 100000000).toFixed(2)}亿</td>
+                </tr>`;
+            }
+            tbody.innerHTML = html;
+
+            const last = klines[klines.length - 1];
+            const first = klines[0];
+            const totalChange = last.close - first.open;
+            const totalChangePct = first.open > 0 ? (totalChange / first.open * 100) : 0;
+            const avgVol = klines.reduce((s, k) => s + k.volume, 0) / klines.length;
+            const maxHigh = Math.max(...klines.map(k => k.high));
+            const minLow = Math.min(...klines.map(k => k.low));
+            const isUp = totalChange >= 0;
+            const color = isUp ? 'var(--up-color)' : 'var(--down-color)';
+            const sign = isUp ? '+' : '';
+
+            document.getElementById('historySummary').innerHTML = `
+                <div class="history-summary-item"><span class="history-summary-label">区间涨跌</span><span class="history-summary-value" style="color:${color}">${sign}${totalChange.toFixed(2)} (${sign}${totalChangePct.toFixed(2)}%)</span></div>
+                <div class="history-summary-item"><span class="history-summary-label">最高价</span><span class="history-summary-value">${maxHigh.toFixed(2)}</span></div>
+                <div class="history-summary-item"><span class="history-summary-label">最低价</span><span class="history-summary-value">${minLow.toFixed(2)}</span></div>
+                <div class="history-summary-item"><span class="history-summary-label">日均成交量</span><span class="history-summary-value">${(avgVol / 10000).toFixed(0)}万</span></div>
+            `;
+        }
+
+        // 导出单支股票 CSV
+        function exportCSV() {
+            if (!currentHistoryData.length) {
+                alert('暂无数据可导出');
+                return;
+            }
+
+            let csv = '\uFEFF日期,开盘,最高,最低,收盘,涨跌,涨跌幅,成交量,成交额\n';
+            for (const k of [...currentHistoryData].reverse()) {
+                const change = k.close - k.open;
+                const changePct = k.open > 0 ? (change / k.open * 100) : 0;
+                csv += `${k.date},${k.open.toFixed(2)},${k.high.toFixed(2)},${k.low.toFixed(2)},${k.close.toFixed(2)},${change.toFixed(2)},${changePct.toFixed(2)}%,${k.volume},${k.amount}\n`;
+            }
+
+            downloadCSV(csv, `${currentHistoryName}_${currentHistoryCode}_${currentHistoryDays}d.csv`);
+        }
+
+        // ============ 批量导出 ============
+
+        function openBatchExportModal() {
+            if (!allStocks.length) {
+                alert('请先获取股票数据');
+                return;
+            }
+
+            document.getElementById('batchExportModal').classList.add('active');
+            renderBatchStockList();
+        }
+
+        function closeBatchExportModal() {
+            document.getElementById('batchExportModal').classList.remove('active');
+        }
+
+        function changeBatchDays(days, btn) {
+            batchExportDays = days;
+            document.querySelectorAll('#batchExportModal .history-period-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+        }
+
+        function renderBatchStockList() {
+            const container = document.getElementById('batchStockList');
+            let html = '';
+            for (const stock of allStocks) {
+                html += `
+                    <div class="stock-select-row">
+                        <input type="checkbox" id="batch-${stock.code}" value="${stock.code}" checked>
+                        <label for="batch-${stock.code}">${stock.name} (${stock.code})</label>
+                    </div>`;
+            }
+            container.innerHTML = html;
+        }
+
+        async function exportBatchCSV() {
+            const checkboxes = document.querySelectorAll('#batchStockList input[type="checkbox"]:checked');
+            if (!checkboxes.length) {
+                alert('请至少选择一支股票');
+                return;
+            }
+
+            const selectedCodes = Array.from(checkboxes).map(cb => cb.value);
+            const selectedStocks = allStocks.filter(s => selectedCodes.includes(s.code));
+
+            document.getElementById('batchStockList').innerHTML = '<div class="loading">正在获取数据...</div>';
+
+            // 创建 Workbook
+            const wb = XLSX.utils.book_new();
+            let successCount = 0;
+
+            for (const stock of selectedStocks) {
+                const klines = await fetchKlineData(stock.code, batchExportDays);
+                if (!klines.length) continue;
+
+                // 构建该股票的数据数组
+                const rows = [];
+                rows.push(['日期', '开盘', '最高', '最低', '收盘', '涨跌', '涨跌幅', '成交量', '成交额']);
+
+                for (const k of [...klines].reverse()) {
+                    const change = k.close - k.open;
+                    const changePct = k.open > 0 ? (change / k.open * 100) : 0;
+                    rows.push([
+                        k.date,
+                        k.open,
+                        k.high,
+                        k.low,
+                        k.close,
+                        change,
+                        changePct / 100, // 存储为数值，Excel 可格式化为百分比
+                        k.volume,
+                        k.amount
+                    ]);
+                }
+
+                // 创建 Sheet，sheet 名限制 31 字符
+                const sheetName = `${stock.name}_${stock.code}`.substring(0, 31);
+                const ws = XLSX.utils.aoa_to_sheet(rows);
+
+                // 设置列宽
+                ws['!cols'] = [
+                    { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 10 },
+                    { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 12 }
+                ];
+
+                XLSX.utils.book_append_sheet(wb, ws, sheetName);
+                successCount++;
+            }
+
+            if (successCount === 0) {
+                document.getElementById('batchStockList').innerHTML = '<div class="error">未获取到任何数据</div>';
+                return;
+            }
+
+            const dateStr = new Date().toISOString().slice(0, 10);
+            const filename = `批量导出_${successCount}支_${batchExportDays}天_${dateStr}.xlsx`;
+            XLSX.writeFile(wb, filename);
+
+            document.getElementById('batchStockList').innerHTML = `<div style="text-align:center; padding:40px; color:#7ee787;">导出成功！共 ${successCount} 支股票，每个股票一个 Sheet</div>`;
+        }
+
+        // ============ 通用下载 ============
+
+        function downloadCSV(csv, filename) {
+            try {
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (e) {
+                try {
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    window.open(url, '_blank');
+                    setTimeout(() => URL.revokeObjectURL(url), 5000);
+                } catch (e2) {
+                    console.log('CSV 数据:', csv);
+                    alert('导出失败，请使用浏览器打开此页面后重试');
+                }
+            }
+        }
+
+        // ============ 自动刷新 ============
+
+        function toggleAutoRefresh() {
+            const span = document.getElementById('autoStatus');
+            if (isAutoRefresh) {
+                clearInterval(autoRefreshInterval);
+                isAutoRefresh = false;
+                span.textContent = '关闭';
+                span.style.color = '#8b949e';
+            } else {
+                fetchStockData();
+                autoRefreshInterval = setInterval(fetchStockData, 30000);
+                isAutoRefresh = true;
+                span.textContent = '开启 (30s)';
+                span.style.color = '#7ee787';
+            }
+        }
+
+        // ============ 事件绑定 ============
+
+        document.getElementById('stockInput').addEventListener('keypress', e => { if (e.key === 'Enter') fetchStockData(); });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                closeHistoryModal();
+                closeBatchExportModal();
+            }
+        });
+        window.addEventListener('load', fetchStockData);
+    </script>
+</body>
+</html>

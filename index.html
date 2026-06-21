@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>股票实时行情 + K线监控</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: #0d1117;
+            color: #c9d1d9;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #161b22;
+            border-radius: 12px;
+            border: 1px solid #30363d;
+        }
+
+        .header h1 { font-size: 28px; color: #58a6ff; margin-bottom: 10px; }
+        .header .subtitle { color: #8b949e; font-size: 14px; }
+        .header .update-time { color: #7ee787; font-size: 12px; margin-top: 8px; }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .controls input {
+            flex: 1;
+            min-width: 200px;
+            padding: 10px 16px;
+            background: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            color: #c9d1d9;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .controls input:focus { border-color: #58a6ff; }
+        .controls input::placeholder { color: #6e7681; }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+
+        .btn-primary { background: #238636; color: white; }
+        .btn-primary:hover { background: #2ea043; }
+        .btn-secondary { background: #1f6feb; color: white; }
+        .btn-secondary:hover { background: #388bfd; }
+        .btn-kline { background: #8957e5; color: white; }
+        .btn-kline:hover { background: #a371f7; }
+
+        .stats-bar {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            padding: 16px;
+            background: #161b22;
+            border-radius: 12px;
+            border: 1px solid #30363d;
+        }
+
+        .stat-item { flex: 1; text-align: center; }
+        .stat-value { font-size: 24px; font-weight: 700; color: #f0f6fc; }
+        .stat-label { font-size: 12px; color: #8b949e; margin-top: 4px; }
+
+        .stock-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 16px;
+        }
+
+        .stock-card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 20px;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        .stock-card:hover { border-color: #58a6ff; transform: translateY(-2px); }
+
+        .stock-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 3px;
+        }
+
+        .stock-card.up::before { background: #3fb950; }
+        .stock-card.down::before { background: #f85149; }
+
+        .stock-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 16px;
+        }
+
+        .stock-name { font-size: 18px; font-weight: 600; color: #f0f6fc; }
+        .stock-code { font-size: 12px; color: #8b949e; margin-top: 4px; }
+        .stock-source { font-size: 11px; color: #6e7681; background: #21262d; padding: 2px 8px; border-radius: 4px; }
+
+        .stock-price { font-size: 32px; font-weight: 700; margin-bottom: 8px; }
+        .stock-price.up { color: #3fb950; }
+        .stock-price.down { color: #f85149; }
+
+        .stock-change { display: flex; gap: 12px; margin-bottom: 16px; }
+
+        .change-tag {
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .change-tag.up { background: rgba(63, 185, 80, 0.15); color: #3fb950; }
+        .change-tag.down { background: rgba(248, 81, 73, 0.15); color: #f85149; }
+
+        .stock-details {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .detail-item {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            padding: 6px 0;
+            border-bottom: 1px solid #21262d;
+        }
+
+        .detail-label { color: #8b949e; }
+        .detail-value { color: #c9d1d9; font-weight: 500; }
+
+        /* K线弹窗 */
+        .kline-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .kline-modal.active { display: flex; }
+
+        .kline-panel {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 1100px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 24px;
+        }
+
+        .kline-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .kline-title { font-size: 22px; font-weight: 700; color: #f0f6fc; }
+        .kline-subtitle { font-size: 13px; color: #8b949e; margin-top: 4px; }
+
+        .kline-close {
+            width: 36px; height: 36px;
+            border: 1px solid #30363d;
+            background: #21262d;
+            color: #c9d1d9;
+            border-radius: 8px;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .kline-close:hover { background: #f85149; border-color: #f85149; color: white; }
+
+        .kline-controls {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .kline-period-btn {
+            padding: 6px 16px;
+            border: 1px solid #30363d;
+            background: #21262d;
+            color: #c9d1d9;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .kline-period-btn.active { background: #1f6feb; border-color: #1f6feb; color: white; }
+        .kline-period-btn:hover { border-color: #58a6ff; }
+
+        .kline-canvas-wrapper {
+            background: #0d1117;
+            border: 1px solid #21262d;
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 16px;
+            position: relative;
+        }
+
+        .kline-canvas-wrapper canvas {
+            width: 100%;
+            cursor: crosshair;
+        }
+
+        .kline-info {
+            display: flex;
+            gap: 16px;
+            padding: 12px;
+            background: #21262d;
+            border-radius: 8px;
+            font-size: 13px;
+            flex-wrap: wrap;
+        }
+
+        .kline-info-item { display: flex; gap: 6px; }
+        .kline-info-label { color: #8b949e; }
+        .kline-info-value { font-weight: 600; }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #8b949e;
+        }
+
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px; height: 20px;
+            border: 2px solid #30363d;
+            border-top-color: #58a6ff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .error {
+            text-align: center;
+            padding: 40px;
+            color: #f85149;
+            background: rgba(248, 81, 73, 0.1);
+            border-radius: 12px;
+            border: 1px solid rgba(248, 81, 73, 0.3);
+        }
+
+        .empty {
+            text-align: center;
+            padding: 60px;
+            color: #8b949e;
+        }
+
+        .click-hint {
+            font-size: 11px;
+            color: #6e7681;
+            text-align: center;
+            margin-top: 12px;
+        }
+
+        @media (max-width: 768px) {
+            .stock-grid { grid-template-columns: 1fr; }
+            .controls { flex-direction: column; }
+            .controls input { width: 100%; }
+            .kline-panel { padding: 16px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📈 股票实时行情 + K线监控</h1>
+            <div class="subtitle">支持新浪、腾讯、东方财富免费数据源 | 点击卡片查看K线</div>
+            <div class="update-time" id="updateTime">等待更新...</div>
+        </div>
+
+        <div class="controls">
+            <input type="text" id="stockInput" placeholder="输入股票代码，逗号分隔 (如: 600519,000001,300059)" value="600519,000001,300059,600900">
+            <button class="btn btn-primary" onclick="fetchStockData()">🔄 获取数据</button>
+            <button class="btn btn-secondary" onclick="toggleAutoRefresh()">⏱️ 自动刷新: <span id="autoStatus">关闭</span></button>
+        </div>
+
+        <div class="stats-bar" id="statsBar" style="display: none;">
+            <div class="stat-item">
+                <div class="stat-value" id="totalCount">0</div>
+                <div class="stat-label">股票数量</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="upCount" style="color: #3fb950;">0</div>
+                <div class="stat-label">上涨</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="downCount" style="color: #f85149;">0</div>
+                <div class="stat-label">下跌</div>
+            </div>
+        </div>
+
+        <div id="stockContainer">
+            <div class="empty">
+                <div style="font-size: 48px; margin-bottom: 16px;">📊</div>
+                <div>请输入股票代码并点击"获取数据"</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- K线弹窗 -->
+    <div class="kline-modal" id="klineModal">
+        <div class="kline-panel">
+            <div class="kline-header">
+                <div>
+                    <div class="kline-title" id="klineTitle">贵州茅台 (600519)</div>
+                    <div class="kline-subtitle" id="klineSubtitle">日K线</div>
+                </div>
+                <button class="kline-close" onclick="closeKlineModal()">&times;</button>
+            </div>
+            <div class="kline-controls">
+                <button class="kline-period-btn" onclick="changeKlineDays(30, this)">30天</button>
+                <button class="kline-period-btn active" onclick="changeKlineDays(60, this)">60天</button>
+                <button class="kline-period-btn" onclick="changeKlineDays(120, this)">120天</button>
+                <button class="kline-period-btn" onclick="changeKlineDays(250, this)">250天</button>
+            </div>
+            <div class="kline-canvas-wrapper">
+                <canvas id="klineCanvas" height="450"></canvas>
+            </div>
+            <div class="kline-info" id="klineInfo">
+                <div class="kline-info-item"><span class="kline-info-label">日期</span><span class="kline-info-value" id="kiDate">-</span></div>
+                <div class="kline-info-item"><span class="kline-info-label">开</span><span class="kline-info-value" id="kiOpen">-</span></div>
+                <div class="kline-info-item"><span class="kline-info-label">高</span><span class="kline-info-value" id="kiHigh">-</span></div>
+                <div class="kline-info-item"><span class="kline-info-label">低</span><span class="kline-info-value" id="kiLow">-</span></div>
+                <div class="kline-info-item"><span class="kline-info-label">收</span><span class="kline-info-value" id="kiClose">-</span></div>
+                <div class="kline-info-item"><span class="kline-info-label">成交量</span><span class="kline-info-value" id="kiVol">-</span></div>
+                <div class="kline-info-item"><span class="kline-info-label">涨跌</span><span class="kline-info-value" id="kiChange">-</span></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let autoRefreshInterval = null;
+        let isAutoRefresh = false;
+        let currentKlineCode = '';
+        let currentKlineDays = 60;
+        let currentKlineData = [];
+
+        const API_BASE = window.location.origin;
+
+        // 获取实时行情
+        async function fetchTencentQuotes(codes) {
+            try {
+                const response = await fetch(`${API_BASE}/api/quotes?codes=${codes.join(',')}`);
+                const data = await response.json();
+                if (data.success) {
+                    // 补充 isUp 字段，统一为驼峰命名
+                    return data.data.map(q => ({
+                        ...q,
+                        isUp: (q.change_percent || 0) >= 0,
+                        changeAmount: q.change_amount || 0,
+                        changePercent: q.change_percent || 0,
+                        prevClose: q.prev_close || 0
+                    }));
+                }
+                return [];
+            } catch (error) {
+                console.error('获取行情失败:', error);
+                return [];
+            }
+        }
+
+        // 获取K线数据
+        async function fetchKlineData(code, days) {
+            try {
+                const response = await fetch(`${API_BASE}/api/kline?code=${code}&days=${days}`);
+                const data = await response.json();
+                if (data.success) return data.data;
+                return [];
+            } catch (error) {
+                console.error('获取K线失败:', error);
+                return [];
+            }
+        }
+
+        // 渲染股票卡片
+        function renderStockCard(stock) {
+            const trendClass = stock.isUp ? 'up' : 'down';
+            const changeSymbol = stock.isUp ? '▲' : '▼';
+
+            return `
+                <div class="stock-card ${trendClass}" onclick="openKlineModal('${stock.code}', '${stock.name}')">
+                    <div class="stock-header">
+                        <div>
+                            <div class="stock-name">${stock.name}</div>
+                            <div class="stock-code">${stock.code}</div>
+                        </div>
+                        <div class="stock-source">${stock.source}</div>
+                    </div>
+                    <div class="stock-price ${trendClass}">
+                        ${stock.price.toFixed(2)}
+                    </div>
+                    <div class="stock-change">
+                        <span class="change-tag ${trendClass}">
+                            ${changeSymbol} ${stock.changeAmount > 0 ? '+' : ''}${stock.changeAmount.toFixed(2)}
+                        </span>
+                        <span class="change-tag ${trendClass}">
+                            ${changeSymbol} ${stock.changePercent > 0 ? '+' : ''}${stock.changePercent.toFixed(2)}%
+                        </span>
+                    </div>
+                    <div class="stock-details">
+                        <div class="detail-item">
+                            <span class="detail-label">今开</span>
+                            <span class="detail-value">${stock.open.toFixed(2)}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">昨收</span>
+                            <span class="detail-value">${stock.prevClose.toFixed(2)}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">最高</span>
+                            <span class="detail-value">${stock.high.toFixed(2)}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">最低</span>
+                            <span class="detail-value">${stock.low.toFixed(2)}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">成交量</span>
+                            <span class="detail-value">${(stock.volume / 100).toFixed(0)} 手</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">成交额</span>
+                            <span class="detail-value">${(stock.amount / 10000).toFixed(2)} 万</span>
+                        </div>
+                    </div>
+                    <div class="click-hint">点击查看K线图</div>
+                </div>
+            `;
+        }
+
+        // 获取并显示数据
+        async function fetchStockData() {
+            const input = document.getElementById('stockInput');
+            const container = document.getElementById('stockContainer');
+            const updateTime = document.getElementById('updateTime');
+
+            const codes = input.value.split(',').map(c => c.trim()).filter(c => c);
+
+            if (codes.length === 0) {
+                container.innerHTML = '<div class="error">请输入股票代码</div>';
+                return;
+            }
+
+            container.innerHTML = '<div class="loading">正在获取数据</div>';
+
+            try {
+                const quotes = await fetchTencentQuotes(codes);
+
+                if (quotes.length === 0) {
+                    container.innerHTML = '<div class="error">未获取到数据，请检查股票代码是否正确</div>';
+                    return;
+                }
+
+                const upCount = quotes.filter(q => q.isUp).length;
+                const downCount = quotes.filter(q => !q.isUp).length;
+
+                document.getElementById('totalCount').textContent = quotes.length;
+                document.getElementById('upCount').textContent = upCount;
+                document.getElementById('downCount').textContent = downCount;
+                document.getElementById('statsBar').style.display = 'flex';
+
+                container.innerHTML = `<div class="stock-grid">${quotes.map(renderStockCard).join('')}</div>`;
+
+                updateTime.textContent = `最后更新: ${new Date().toLocaleString('zh-CN')}`;
+
+            } catch (error) {
+                container.innerHTML = `<div class="error">获取数据失败: ${error.message}</div>`;
+            }
+        }
+
+        // K线弹窗
+        async function openKlineModal(code, name) {
+            currentKlineCode = code;
+            document.getElementById('klineTitle').textContent = `${name} (${code})`;
+            document.getElementById('klineModal').classList.add('active');
+
+            await loadKlineData();
+        }
+
+        function closeKlineModal() {
+            document.getElementById('klineModal').classList.remove('active');
+        }
+
+        async function changeKlineDays(days, btn) {
+            currentKlineDays = days;
+            document.querySelectorAll('.kline-period-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            await loadKlineData();
+        }
+
+        async function loadKlineData() {
+            const canvas = document.getElementById('klineCanvas');
+            const ctx = canvas.getContext('2d');
+
+            // 清空画布
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#0d1117';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#8b949e';
+            ctx.font = '14px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('加载中...', canvas.width / 2, canvas.height / 2);
+
+            const klines = await fetchKlineData(currentKlineCode, currentKlineDays);
+            currentKlineData = klines;
+
+            if (klines.length === 0) {
+                ctx.fillStyle = '#f85149';
+                ctx.fillText('未获取到K线数据', canvas.width / 2, canvas.height / 2);
+                return;
+            }
+
+            document.getElementById('klineSubtitle').textContent = `日K线 - ${klines[0].date} 至 ${klines[klines.length - 1].date}`;
+            drawKline(canvas, klines);
+        }
+
+        // 绘制K线图
+        function drawKline(canvas, klines) {
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const width = rect.width - 24;
+            const totalHeight = 450;
+
+            canvas.width = width * dpr;
+            canvas.height = totalHeight * dpr;
+            canvas.style.width = width + 'px';
+            canvas.style.height = totalHeight + 'px';
+
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            const padding = { top: 20, right: 70, bottom: 50, left: 10 };
+            const volHeight = 60;
+            const gap = 10;
+            const chartWidth = width - padding.left - padding.right;
+            const chartHeight = totalHeight - padding.top - padding.bottom - volHeight - gap;
+
+            // 计算价格范围
+            let minPrice = Infinity, maxPrice = -Infinity;
+            let maxVol = 0;
+            klines.forEach(k => {
+                if (k.low < minPrice) minPrice = k.low;
+                if (k.high > maxPrice) maxPrice = k.high;
+                if (k.volume > maxVol) maxVol = k.volume;
+            });
+
+            const priceRange = maxPrice - minPrice;
+            const pricePadding = priceRange * 0.05;
+            minPrice -= pricePadding;
+            maxPrice += pricePadding;
+
+            const candleWidth = Math.max(1, (chartWidth / klines.length) * 0.7);
+            const candleGap = chartWidth / klines.length;
+
+            // 背景
+            ctx.fillStyle = '#0d1117';
+            ctx.fillRect(0, 0, width, totalHeight);
+
+            // 网格线
+            ctx.strokeStyle = '#21262d';
+            ctx.lineWidth = 0.5;
+            const gridLines = 5;
+            for (let i = 0; i <= gridLines; i++) {
+                const y = padding.top + (chartHeight / gridLines) * i;
+                ctx.beginPath();
+                ctx.moveTo(padding.left, y);
+                ctx.lineTo(width - padding.right, y);
+                ctx.stroke();
+
+                // 价格标签
+                const price = maxPrice - ((maxPrice - minPrice) / gridLines) * i;
+                ctx.fillStyle = '#8b949e';
+                ctx.font = '11px sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(price.toFixed(2), width - padding.right + 8, y + 4);
+            }
+
+            // 绘制K线蜡烛
+            klines.forEach((k, i) => {
+                const x = padding.left + candleGap * i + candleGap / 2;
+                const isUp = k.close >= k.open;
+                const color = isUp ? '#3fb950' : '#f85149';
+
+                // 影线
+                const highY = padding.top + ((maxPrice - k.high) / (maxPrice - minPrice)) * chartHeight;
+                const lowY = padding.top + ((maxPrice - k.low) / (maxPrice - minPrice)) * chartHeight;
+
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(x, highY);
+                ctx.lineTo(x, lowY);
+                ctx.stroke();
+
+                // 蜡烛实体
+                const openY = padding.top + ((maxPrice - k.open) / (maxPrice - minPrice)) * chartHeight;
+                const closeY = padding.top + ((maxPrice - k.close) / (maxPrice - minPrice)) * chartHeight;
+
+                const bodyTop = Math.min(openY, closeY);
+                const bodyHeight = Math.max(1, Math.abs(closeY - openY));
+
+                if (isUp) {
+                    ctx.fillStyle = '#0d1117';
+                    ctx.fillRect(x - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
+                    ctx.strokeStyle = color;
+                    ctx.strokeRect(x - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
+                } else {
+                    ctx.fillStyle = color;
+                    ctx.fillRect(x - candleWidth / 2, bodyTop, candleWidth, bodyHeight);
+                }
+
+                // 成交量
+                const volTop = padding.top + chartHeight + gap;
+                const volBarHeight = maxVol > 0 ? (k.volume / maxVol) * volHeight : 0;
+
+                ctx.fillStyle = isUp ? 'rgba(63, 185, 80, 0.4)' : 'rgba(248, 81, 73, 0.4)';
+                ctx.fillRect(x - candleWidth / 2, volTop + volHeight - volBarHeight, candleWidth, volBarHeight);
+
+                // 日期标签（每隔N个显示）
+                const labelInterval = Math.max(1, Math.floor(klines.length / 8));
+                if (i % labelInterval === 0) {
+                    ctx.fillStyle = '#6e7681';
+                    ctx.font = '10px sans-serif';
+                    ctx.textAlign = 'center';
+                    const dateStr = k.date.substring(5); // MM-DD
+                    ctx.fillText(dateStr, x, totalHeight - padding.bottom + 20);
+                }
+            });
+
+            // 成交量标签
+            ctx.fillStyle = '#6e7681';
+            ctx.font = '10px sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('成交量', padding.left, padding.top + chartHeight + gap + 12);
+
+            // 存储布局信息用于鼠标悬停
+            canvas._klineLayout = {
+                klines, padding, chartWidth, chartHeight, candleGap, candleWidth,
+                maxPrice, minPrice, volHeight, gap, totalHeight, width
+            };
+
+            // 更新最后一条K线信息
+            updateKlineInfo(klines[klines.length - 1]);
+        }
+
+        // 鼠标悬停显示十字光标
+        document.getElementById('klineCanvas').addEventListener('mousemove', function(e) {
+            const canvas = this;
+            const layout = canvas._klineLayout;
+            if (!layout || !currentKlineData.length) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const { klines, padding, candleGap, maxPrice, minPrice, chartHeight, totalHeight, width } = layout;
+
+            const idx = Math.floor((x - padding.left) / candleGap);
+            if (idx >= 0 && idx < klines.length) {
+                updateKlineInfo(klines[idx]);
+
+                // 重绘十字光标
+                const dpr = window.devicePixelRatio || 1;
+                const ctx = canvas.getContext('2d');
+                ctx.save();
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // 先重绘K线
+                drawKline(canvas, klines);
+
+                // 十字光标
+                const cx = padding.left + candleGap * idx + candleGap / 2;
+                ctx.strokeStyle = 'rgba(88, 166, 255, 0.4)';
+                ctx.lineWidth = 0.5;
+                ctx.setLineDash([4, 4]);
+
+                ctx.beginPath();
+                ctx.moveTo(cx, padding.top);
+                ctx.lineTo(cx, totalHeight - padding.bottom);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        });
+
+        function updateKlineInfo(k) {
+            const change = k.close - k.open;
+            const changePct = k.open > 0 ? (change / k.open * 100) : 0;
+            const isUp = change >= 0;
+            const color = isUp ? '#3fb950' : '#f85149';
+
+            document.getElementById('kiDate').textContent = k.date;
+            document.getElementById('kiOpen').textContent = k.open.toFixed(2);
+            document.getElementById('kiHigh').textContent = k.high.toFixed(2);
+            document.getElementById('kiLow').textContent = k.low.toFixed(2);
+
+            const closeEl = document.getElementById('kiClose');
+            closeEl.textContent = k.close.toFixed(2);
+            closeEl.style.color = color;
+
+            document.getElementById('kiVol').textContent = (k.volume / 10000).toFixed(0) + '万';
+
+            const changeEl = document.getElementById('kiChange');
+            changeEl.textContent = `${isUp ? '+' : ''}${change.toFixed(2)} (${isUp ? '+' : ''}${changePct.toFixed(2)}%)`;
+            changeEl.style.color = color;
+        }
+
+        // 自动刷新
+        function toggleAutoRefresh() {
+            const statusSpan = document.getElementById('autoStatus');
+
+            if (isAutoRefresh) {
+                clearInterval(autoRefreshInterval);
+                isAutoRefresh = false;
+                statusSpan.textContent = '关闭';
+                statusSpan.style.color = '#8b949e';
+            } else {
+                fetchStockData();
+                autoRefreshInterval = setInterval(fetchStockData, 30000);
+                isAutoRefresh = true;
+                statusSpan.textContent = '开启 (30s)';
+                statusSpan.style.color = '#7ee787';
+            }
+        }
+
+        // 回车触发
+        document.getElementById('stockInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') fetchStockData();
+        });
+
+        // ESC关闭K线弹窗
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeKlineModal();
+        });
+
+        // 窗口大小变化时重绘K线
+        window.addEventListener('resize', function() {
+            if (currentKlineData.length && document.getElementById('klineModal').classList.contains('active')) {
+                drawKline(document.getElementById('klineCanvas'), currentKlineData);
+            }
+        });
+    </script>
+</body>
+</html>

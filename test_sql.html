@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.min.js"></script>
+</head>
+<body>
+<div id="result"></div>
+<script>
+async function test() {
+    const SQL = await initSqlJs({ locateFile: file => "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/" + file });
+    const db = new SQL.Database();
+
+    db.run("CREATE TABLE test (code TEXT, date TEXT, open REAL, close REAL, volume REAL)");
+
+    const stmt = db.prepare("INSERT INTO test VALUES (?, ?, ?, ?, ?)");
+
+    // Test 1: explicit numbers
+    try {
+        stmt.run(["600519", "2026-06-20", 1235.0, 1215.0, 57472.0]);
+        console.log("Insert 1 OK");
+    } catch(e) { console.error("Insert 1 failed:", e.message); }
+
+    // Test 2: strings that look like numbers
+    try {
+        stmt.run(["600519", "2026-06-20", "1235.000", "1215.000", "57472.000"]);
+        console.log("Insert 2 OK");
+    } catch(e) { console.error("Insert 2 failed:", e.message); }
+
+    stmt.free();
+
+    const result = db.exec("SELECT * FROM test");
+    document.getElementById('result').innerHTML =
+        'Rows: ' + result[0].values.length + '<br>Data: ' + JSON.stringify(result[0].values);
+}
+test();
+</script>
+</body>
+</html>

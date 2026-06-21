@@ -1,0 +1,17 @@
+[
+  {
+    "code": "600519",
+    "name": "贵州茅台",
+    "price": 1215.0,
+    "prev_close": 1240.0,
+    "open": 1235.0,
+    "high": 1238.87,
+    "low": 1211.22,
+    "volume": 57472,
+    "amount": 701671.0,
+    "change_percent": -2.02,
+    "source": "tencent",
+    "time": "2026-06-19 23:22:29",
+    "change_amount": -25.0
+  }
+]

@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: stock-quotes-server
+    runtime: python
+    plan: free
+    buildCommand: ""
+    startCommand: "python stock_server_kline.py"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.9.0
