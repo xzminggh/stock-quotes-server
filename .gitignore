@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+*.pyo
+stock_quotes_*.json
